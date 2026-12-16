@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clockwork Conservatory — Spot 24 Differences</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:#14231f;color:#f3e9cf}
+#app{width:1280px;height:480px;margin:0 auto;padding:10px 14px;background:radial-gradient(900px 420px at 50% -80px,#2e5b4a,#14231f 70%)}
+header{display:flex;align-items:center;gap:14px;height:52px}
+h1{font-size:27px;margin:0;letter-spacing:.5px;color:#ffd98a;text-shadow:0 2px 0 #6b4420;white-space:nowrap}
+.sub{font-size:13px;color:#cfe3cf;font-style:italic}
+.hud{margin-left:auto;display:flex;gap:8px;align-items:center;font-family:Verdana,sans-serif}
+.pill{background:#0d1a16;border:1px solid #c9a45c;border-radius:999px;padding:6px 12px;font-size:14px;font-weight:bold}
+.pill b{color:#ffd98a}
+button{font-family:Verdana,sans-serif;font-weight:bold;border:1px solid #c9a45c;background:#274b3c;color:#ffe9b0;border-radius:999px;padding:7px 13px;cursor:pointer}
+button:hover{background:#356550}button.on{background:#c9a45c;color:#23180a}
+#levels{display:flex;gap:8px;align-items:center;height:34px}
+#levels .name{font-size:16px;color:#ffe9b0;margin-left:6px}
+#msg{margin-left:auto;font-family:Verdana,sans-serif;font-size:13px;color:#bfe3c8}
+#boards{display:flex;gap:14px}
+figure{margin:0;flex:1}
+figcaption{font-family:Verdana,sans-serif;font-size:12px;letter-spacing:2px;text-align:center;color:#ffd98a;padding:2px}
+canvas{width:100%;height:330px;display:block;border:3px solid #c9a45c;border-radius:12px;background:#000;cursor:crosshair;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+footer{display:flex;gap:16px;font-family:Verdana,sans-serif;font-size:12px;color:#cfe3cf;padding-top:6px}
+#overlay{position:fixed;inset:0;display:none;place-items:center;background:rgba(8,16,12,.72)}
+#card{background:#1d352b;border:2px solid #ffd98a;border-radius:16px;padding:26px 38px;text-align:center}
+#card h2{margin:0 0 8px;color:#ffd98a;font-size:30px}
+</style></head><body>
+<div id="app">
+<header><h1>⚙ Clockwork Conservatory</h1><div class="sub">Spot 24 differences across 3 glasshouse scenes — click either picture!</div>
+<div class="hud"><span class="pill">Found <b id="found">0/7</b></span><span class="pill">Remaining <b id="remain">7</b></span>
+<span class="pill">⏱ <b id="time">0:00</b></span><span class="pill">Score <b id="score">0</b></span><span class="pill">✗ <b id="miss">0</b></span></div></header>
+<div id="levels"></div>
+<div id="boards">
+<figure><figcaption>◆ ORIGINAL ◆</figcaption><canvas id="cvL" width="560" height="330"></canvas></figure>
+<figure><figcaption>◆ ALTERED ◆</figcaption><canvas id="cvR" width="560" height="330"></canvas></figure>
+</div>
+<footer><span>🖱 Click a difference on either panel</span><span>⌨ Arrows move the brass cursor · Enter marks · H hint · R restart · 1–3 levels</span>
+<span style="margin-left:auto" id="stars"></span></footer>
+</div>
+<div id="overlay"><div id="card"><h2 id="ovTitle"></h2><p id="ovText"></p><button id="ovBtn">Next scene →</button></div></div>
+<script>
+"use strict";
+const W=560,H=330;
+// Each difference: id (drawing branch), centre, click radius, label shown when found.
+const LEVELS=[
+{name:"Level 1 · Dawn Glasshouse",sky:["#ffe3ae","#ffb37a"],wall:"#f7d9a8",floor:"#8a5a3b",trim:"#7a4a21",glass:"rgba(255,255,255,.20)",diffs:[
+ {id:"sun",x:478,y:56,r:30,label:"the sun turned violet"},
+ {id:"bird",x:196,y:62,r:24,label:"a bird flew away"},
+ {id:"clock",x:280,y:96,r:34,label:"the clock shows a new time"},
+ {id:"lanternL",x:64,y:118,r:26,label:"the left lantern glows green"},
+ {id:"butterfly",x:168,y:178,r:26,label:"the butterfly changed colour"},
+ {id:"flower1",x:66,y:292,r:26,label:"a flower turned blue"},
+ {id:"cat",x:398,y:300,r:30,label:"the cat lost its collar bell"}]},
+{name:"Level 2 · The Gear Garden",sky:["#bfeee2","#5fbfae"],wall:"#cde8d2",floor:"#4e6b57",trim:"#8a6a2f",glass:"rgba(255,255,255,.16)",diffs:[
+ {id:"cloud",x:108,y:54,r:30,label:"a cloud puff vanished"},
+ {id:"gearL",x:140,y:142,r:32,label:"a gear turned copper"},
+ {id:"flag",x:296,y:28,r:26,label:"the banner changed colour"},
+ {id:"lanternR",x:496,y:118,r:26,label:"the right lantern went dark"},
+ {id:"key",x:238,y:158,r:24,label:"the brass key is missing"},
+ {id:"mushroom",x:214,y:306,r:24,label:"the mushroom cap turned teal"},
+ {id:"book",x:462,y:272,r:26,label:"a book cover changed"},
+ {id:"pot",x:494,y:300,r:26,label:"a pot lost its stripe"}]},
+{name:"Level 3 · Moonlit Orangery",sky:["#2b3566","#141c3d"],wall:"#39406e",floor:"#2c2a4a",trim:"#c9a45c",glass:"rgba(180,200,255,.12)",diffs:[
+ {id:"moon",x:478,y:56,r:30,label:"the moon gained a ring"},
+ {id:"star",x:120,y:70,r:24,label:"a bright star appeared"},
+ {id:"owl",x:196,y:120,r:26,label:"the owl opened its eyes"},
+ {id:"candle",x:344,y:262,r:24,label:"the candle flame grew"},
+ {id:"gearR",x:420,y:150,r:32,label:"a gear lost a tooth-gem"},
+ {id:"flower2",x:132,y:292,r:26,label:"a flower turned silver"},
+ {id:"can",x:96,y:300,r:28,label:"the watering can changed colour"},
+ {id:"fountain",x:280,y:268,r:28,label:"a fountain droplet vanished"},
+ {id:"teapot",x:486,y:272,r:28,label:"the teapot lost its steam"}]}];
+let level=0,found=new Set(),misses=0,score=0,seconds=0,hints=3,hintId=null,cursor={x:280,y:165},timer=null,soundOn=true,shotMode=false;
+const $=id=>document.getElementById(id);
+const cvL=$("cvL"),cvR=$("cvR");
+// ---------- drawing helpers ----------
+function circ(c,x,y,r,col){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
+function ell(c,x,y,rx,ry,col){c.fillStyle=col;c.beginPath();c.ellipse(x,y,rx,ry,0,0,7);c.fill()}
+function rect(c,x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h)}
+function line(c,x1,y1,x2,y2,col,w){c.strokeStyle=col;c.lineWidth=w||3;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()}
+function gear(c,x,y,r,col,gem){c.save();c.translate(x,y);c.fillStyle=col;for(let i=0;i<8;i++){c.rotate(Math.PI/4);c.fillRect(-5,-r-7,10,14)}circ(c,0,0,r,col);circ(c,0,0,r*.55,"#00000033");circ(c,0,0,r*.34,col);if(gem)circ(c,0,-r*.72,5,"#e33");c.restore()}
+function flower(c,x,y,col){line(c,x,y+26,x,y,"#2e7d46",4);ell(c,x-8,y+14,8,4,"#3f9d58");for(let i=0;i<6;i++){const a=i*Math.PI/3;ell(c,x+Math.cos(a)*10,y+Math.sin(a)*10,8,6,col)}circ(c,x,y,6,"#ffdf5e")}
+function pot(c,x,y,stripe){c.fillStyle="#b0562f";c.beginPath();c.moveTo(x-20,y);c.lineTo(x+20,y);c.lineTo(x+14,y+30);c.lineTo(x-14,y+30);c.closePath();c.fill();rect(c,x-22,y-6,44,8,"#8f3f20");if(stripe)rect(c,x-17,y+12,34,6,"#ffd98a")}
+function lantern(c,x,y,col){line(c,x,0,x,y-22,"#5a4020",3);rect(c,x-13,y-22,26,6,"#5a4020");rect(c,x-11,y-16,22,30,col);rect(c,x-13,y+14,26,6,"#5a4020");line(c,x,y-16,x,y+14,"#5a4020",2)}
+function plant(c,x,y,s,col){for(let i=-2;i<=2;i++){c.strokeStyle=col;c.lineWidth=4;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+i*12*s,y-22*s,x+i*18*s,y-38*s);c.stroke();ell(c,x+i*18*s,y-40*s,9*s,5*s,col)}}
+// ---------- the scene: side 0 = original, side 1 = altered ----------
+function drawScene(c,lv,side){
+ const L=LEVELS[lv],D=id=>side===1&&L.diffs.some(d=>d.id===id);
+ const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,L.sky[0]);g.addColorStop(1,L.sky[1]);c.fillStyle=g;c.fillRect(0,0,W,H);
+ // glasshouse arches
+ c.strokeStyle=L.trim;c.lineWidth=5;for(let i=0;i<4;i++){c.beginPath();c.arc(70+i*140,210,105,Math.PI,0);c.stroke()}
+ c.fillStyle=L.glass;c.fillRect(0,0,W,215);
+ for(let i=0;i<=4;i++)line(c,i*140,60,i*140,250,L.trim,4);
+ line(c,0,150,W,150,L.trim,3);
+ // sun / moon
+ if(lv===2){circ(c,478,56,24,"#f4ecd2");circ(c,468,48,20,L.sky[0]);if(D("moon")){c.strokeStyle="#ffd98a";c.lineWidth=4;c.beginPath();c.arc(478,56,32,0,7);c.stroke()}
+   for(let i=0;i<26;i++){const x=(i*83)%540+10,y=(i*47)%130+12;circ(c,x,y,2,"#fff")}
+   if(D("star")){c.fillStyle="#ffe95e";c.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?6:16;c.lineTo(120+Math.cos(a)*r,70+Math.sin(a)*r)}c.closePath();c.fill()}
+ }else{circ(c,478,56,26,D("sun")?"#9b59d0":"#ffd23e");c.strokeStyle=D("sun")?"#9b59d0":"#ffb52e";c.lineWidth=4;for(let i=0;i<8;i++){const a=i*Math.PI/4;line(c,478+Math.cos(a)*32,56+Math.sin(a)*32,478+Math.cos(a)*42,56+Math.sin(a)*42,c.strokeStyle,4)}}
+ // clouds + birds
+ ell(c,108,54,34,16,"#ffffffcc");ell(c,132,46,24,14,"#ffffffcc");if(!D("cloud"))ell(c,84,46,22,13,"#ffffffcc");
+ const bird=(x,y)=>{c.strokeStyle="#335";c.lineWidth=3;c.beginPath();c.arc(x-9,y,9,Math.PI*1.15,Math.PI*1.85);c.stroke();c.beginPath();c.arc(x+9,y,9,Math.PI*1.15,Math.PI*1.85);c.stroke()};
+ if(!D("bird"))bird(196,62);bird(322,52);
+ // banner flag
+ line(c,280,14,280,58,L.trim,4);c.fillStyle=D("flag")?"#2e9db8":"#d6455b";c.beginPath();c.moveTo(280,16);c.lineTo(316,26);c.lineTo(280,38);c.closePath();c.fill();
+ // clock
+ circ(c,280,96,34,"#fff6dd");c.strokeStyle=L.trim;c.lineWidth=5;c.beginPath();c.arc(280,96,34,0,7);c.stroke();
+ for(let i=0;i<12;i++){const a=i*Math.PI/6;line(c,280+Math.sin(a)*28,96-Math.cos(a)*28,280+Math.sin(a)*32,96-Math.cos(a)*32,L.trim,2)}
+ const ha=D("clock")?4.2:1.1,ma=D("clock")?0.6:5.4;
+ line(c,280,96,280+Math.sin(ha)*18,96-Math.cos(ha)*18,"#333",5);line(c,280,96,280+Math.sin(ma)*26,96-Math.cos(ma)*26,"#333",3);circ(c,280,96,4,"#c0392b");
+ // gears, lanterns, key, owl
+ gear(c,140,142,26,D("gearL")?"#c87533":"#b8a24a",true);
+ gear(c,420,150,26,"#b8a24a",!D("gearR"));
+ lantern(c,64,118,D("lanternL")?"#7be382":"#ffcf6e");
+ lantern(c,496,118,D("lanternR")?"#555":"#ffcf6e");
+ if(!D("key")){circ(c,238,146,9,"#d4af37");line(c,238,155,238,176,"#d4af37",5);line(c,238,168,248,168,"#d4af37",4);line(c,238,176,247,176,"#d4af37",4)}
+ // owl on a branch
+ line(c,168,146,228,146,"#6b4420",6);ell(c,196,120,17,22,"#8a6844");circ(c,189,112,7,"#f3e2c2");circ(c,203,112,7,"#f3e2c2");
+ if(D("owl")){circ(c,189,112,3,"#222");circ(c,203,112,3,"#222")}else{line(c,184,112,194,112,"#222",3);line(c,198,112,208,112,"#222",3)}
+ ell(c,196,128,4,3,"#e39a2d");
+ // butterfly
+ const bw=D("butterfly")?"#3ec6e0":"#e06bb0";ell(c,156,168,13,9,bw);ell(c,180,168,13,9,bw);ell(c,158,186,10,7,bw);ell(c,178,186,10,7,bw);ell(c,168,178,4,13,"#333");
+ // shelves with plants
+ rect(c,24,214,120,8,L.trim);rect(c,416,214,120,8,L.trim);
+ plant(c,52,214,1,"#2e7d46");plant(c,104,214,.8,"#3f9d58");plant(c,452,214,.9,"#2e7d46");plant(c,508,214,1,"#57b06a");
+ // floor
+ rect(c,0,252,W,78,L.floor);c.strokeStyle="#0000002a";c.lineWidth=2;for(let i=0;i<8;i++)line(c,i*80,252,i*80-30,330,"#0000002a",2);line(c,0,290,W,290,"#0000002a",2);
+ // fountain
+ ell(c,280,306,58,14,"#7fb6c9");rect(c,272,272,16,30,"#9aa7ad");circ(c,280,264,10,"#9aa7ad");
+ c.strokeStyle="#bfe9ff";c.lineWidth=3;for(const s of[-1,0,1]){c.beginPath();c.moveTo(280,258);c.quadraticCurveTo(280+s*34,268,280+s*44,300);c.stroke()}
+ if(!D("fountain"))circ(c,280,240,6,"#bfe9ff");
+ // candle
+ rect(c,338,268,12,26,"#f3e2c2");ell(c,344,D("candle")?248:258,6,D("candle")?16:9,"#ffb52e");ell(c,344,D("candle")?252:260,3,D("candle")?9:5,"#fff2b0");
+ // mushroom, books, teapot, watering can
+ rect(c,208,306,12,18,"#f3e2c2");c.fillStyle=D("mushroom")?"#2e9db8":"#d6455b";c.beginPath();c.arc(214,306,18,Math.PI,0);c.fill();circ(c,206,296,3,"#fff");circ(c,222,292,3,"#fff");
+ rect(c,440,286,44,10,"#7a4a9e");rect(c,444,274,D("book")?30:38,12,D("book")?"#2e9db8":"#d6455b");rect(c,448,262,30,12,"#2e7d46");
+ ell(c,462,306,20,15,"#c87533");line(c,480,300,494,290,"#c87533",6);circ(c,462,288,5,"#8a4a1f");
+ if(!D("teapot")){c.strokeStyle="#ffffffaa";c.lineWidth=3;c.beginPath();c.moveTo(494,282);c.quadraticCurveTo(486,268,494,256);c.stroke()}
+ const canCol=D("can")?"#d6455b":"#3e7cb1";rect(c,78,292,36,26,canCol);line(c,78,300,58,286,canCol,7);c.strokeStyle=canCol;c.lineWidth=5;c.beginPath();c.arc(96,292,13,Math.PI,0);c.stroke();
+ // flower pots row
+ pot(c,66,306,true);flower(c,66,282,D("flower1")?"#3e7cb1":"#e06bb0");
+ pot(c,132,306,true);flower(c,132,282,D("flower2")?"#d9dee6":"#ffb52e");
+ pot(c,494,306,!D("pot"));flower(c,494,282,"#e06bb0");
+ plant(c,356,326,1.1,"#2e7d46");plant(c,160,328,.9,"#3f9d58");
+ // cat
+ ell(c,398,308,24,16,"#4a4a55");circ(c,380,292,14,"#4a4a55");
+ c.fillStyle="#4a4a55";c.beginPath();c.moveTo(368,284);c.lineTo(372,270);c.lineTo(380,282);c.closePath();c.fill();
+ c.beginPath();c.moveTo(384,282);c.lineTo(392,270);c.lineTo(394,284);c.closePath();c.fill();
+ circ(c,375,291,2.5,"#ffd23e");circ(c,386,291,2.5,"#ffd23e");
+ c.strokeStyle="#4a4a55";c.lineWidth=6;c.beginPath();c.moveTo(420,312);c.quadraticCurveTo(442,300,436,282);c.stroke();
+ if(!D("cat")){c.strokeStyle="#d6455b";c.lineWidth=4;c.beginPath();c.arc(380,300,11,0.2,2.9);c.stroke();circ(c,380,312,5,"#ffd23e")}
+}
+function drawMarkers(c,lv){
+ LEVELS[lv].diffs.forEach((d,i)=>{if(found.has(d.id)){c.strokeStyle="#2ee66b";c.lineWidth=4;c.beginPath();c.arc(d.x,d.y,d.r,0,7);c.stroke();
+  circ(c,d.x+d.r*.75,d.y-d.r*.75,11,"#2ee66b");c.fillStyle="#062b14";c.font="bold 13px Verdana";c.textAlign="center";c.fillText(i+1,d.x+d.r*.75,d.y-d.r*.75+5)}});
+ if(hintId){const d=LEVELS[lv].diffs.find(x=>x.id===hintId);c.strokeStyle="#ffe95e";c.lineWidth=4;c.setLineDash([8,6]);c.beginPath();c.arc(d.x,d.y,d.r+8,0,7);c.stroke();c.setLineDash([])}
+}
+function render(){
+ for(const[cv,side]of[[cvL,0],[cvR,1]]){const c=cv.getContext("2d");drawScene(c,level,side);drawMarkers(c,level)}
+ const c=cvR.getContext("2d");c.strokeStyle="#ffd98a";c.lineWidth=2;c.beginPath();c.arc(cursor.x,cursor.y,14,0,7);c.stroke();
+ line(c,cursor.x-20,cursor.y,cursor.x-8,cursor.y,"#ffd98a",2);line(c,cursor.x+8,cursor.y,cursor.x+20,cursor.y,"#ffd98a",2);
+ const total=LEVELS[level].diffs.length;
+ $("found").textContent=found.size+"/"+total;$("remain").textContent=total-found.size;
+ $("miss").textContent=misses;$("score").textContent=score;
+ $("time").textContent=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+ $("stars").textContent="★".repeat(Math.max(0,3-Math.floor(misses/3)))+"☆".repeat(Math.min(3,Math.floor(misses/3)));
+ document.querySelectorAll("#levels button[data-lv]").forEach((b,i)=>b.classList.toggle("on",i===level));
+ $("lvname").textContent=LEVELS[level].name+" — find "+total+" differences";
+}
+function beep(f,d){if(!soundOn)return;try{const a=beep.ctx||(beep.ctx=new(window.AudioContext||window.webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+(d||.15));o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+(d||.15))}catch(e){}}
+function msg(t){$("msg").textContent=t}
+function pick(x,y){
+ const d=LEVELS[level].diffs.find(d=>!found.has(d.id)&&Math.hypot(x-d.x,y-d.y)<=d.r+6);
+ if(d){found.add(d.id);hintId=null;score+=100;beep(880,.18);msg("✓ Found: "+d.label+" (+100)");
+  if(found.size===LEVELS[level].diffs.length){score+=Math.max(0,300-seconds);beep(1320,.35);
+   $("ovTitle").textContent=level===2?"🏆 Conservatory Complete!":"🎉 Scene Cleared!";
+   $("ovText").textContent=LEVELS[level].name+" — all "+found.size+" differences found in "+$("time").textContent+" · Score "+score+" · Misses "+misses;
+   $("ovBtn").textContent=level===2?"Play again ↺":"Next scene →";$("overlay").style.display="grid";clearInterval(timer);timer=null}
+ }else{misses++;score=Math.max(0,score-25);beep(180,.2);msg("✗ Not there — keep looking (−25)")}
+ render();
+}
+function start(lv){level=lv;found=new Set();misses=0;seconds=0;hints=3;hintId=null;$("overlay").style.display="none";
+ msg("Find "+LEVELS[lv].diffs.length+" differences — click either picture");render();
+ clearInterval(timer);if(!shotMode)timer=setInterval(()=>{seconds++;render()},1000)}
+const lvBar=$("levels");
+LEVELS.forEach((L,i)=>{const b=document.createElement("button");b.dataset.lv=i;b.textContent="Scene "+(i+1);b.onclick=()=>start(i);lvBar.appendChild(b)});
+const nm=document.createElement("span");nm.className="name";nm.id="lvname";lvBar.appendChild(nm);
+const hintB=document.createElement("button");hintB.textContent="💡 Hint";hintB.onclick=()=>{const left=LEVELS[level].diffs.filter(d=>!found.has(d.id));
+ if(hints>0&&left.length){hints--;hintId=left[0].id;score=Math.max(0,score-40);msg("Hint: look for "+left[0].label+" (−40)");render()}else msg("No hints left")};lvBar.appendChild(hintB);
+const sndB=document.createElement("button");sndB.textContent="🔊";sndB.onclick=()=>{soundOn=!soundOn;sndB.textContent=soundOn?"🔊":"🔇"};lvBar.appendChild(sndB);
+const ms=document.createElement("span");ms.id="msg";lvBar.appendChild(ms);
+for(const cv of[cvL,cvR])cv.addEventListener("click",e=>{const r=cv.getBoundingClientRect();pick((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height)});
+$("ovBtn").onclick=()=>start(level===2?0:level+1);
+document.addEventListener("keydown",e=>{
+ if(e.key.startsWith("Arrow")){cursor.x=Math.max(0,Math.min(W,cursor.x+(e.key==="ArrowRight"?16:e.key==="ArrowLeft"?-16:0)));
+  cursor.y=Math.max(0,Math.min(H,cursor.y+(e.key==="ArrowDown"?16:e.key==="ArrowUp"?-16:0)));e.preventDefault();render()}
+ else if(e.key==="Enter")pick(cursor.x,cursor.y);
+ else if(e.key==="h"||e.key==="H")hintB.onclick();
+ else if(e.key==="r"||e.key==="R")start(level);
+ else if(["1","2","3"].includes(e.key))start(+e.key-1)});
+// deterministic screenshot / QC hooks
+const q=new URLSearchParams(location.search);
+window.__levels=LEVELS;window.__drawScene=drawScene;
+if(q.has("qc")){const lv=+q.get("qc");document.body.innerHTML="";document.body.style.cssText="margin:0;width:1120px;font-size:0";
+ for(const side of[0,1]){const cv=document.createElement("canvas");cv.width=W;cv.height=H;cv.style.cssText="display:block;float:left;width:560px;height:330px;border:0;border-radius:0;box-shadow:none";document.body.appendChild(cv);drawScene(cv.getContext("2d"),lv,side)}}
+else if(q.has("shot")){shotMode=true;level=+(q.get("level")||0);const n=+(q.get("found")||0);
+ LEVELS[level].diffs.slice(0,n).forEach(d=>found.add(d.id));seconds=+(q.get("t")||47);score=n*100;misses=1;cursor={x:280,y:165};render();
+ msg("✓ "+n+" found — "+(LEVELS[level].diffs.length-n)+" still hiding!")}
+else start(0);
+</script></body></html>
